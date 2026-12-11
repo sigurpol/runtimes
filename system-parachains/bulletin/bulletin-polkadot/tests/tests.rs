@@ -1632,6 +1632,66 @@ mod wrappers {
 	}
 
 	#[test]
+	fn authorized_account_signed_origin_storage_calls() {
+		new_test_ext().execute_with(|| {
+			advance_block();
+			let who: AccountId = Sr25519Keyring::Alice.to_account_id();
+			let data = vec![42u8; 100];
+			let content_hash = sp_io::hashing::blake2_256(&data);
+			assert_ok!(TransactionStorage::authorize_account(
+				RuntimeOrigin::root(),
+				who.clone(),
+				10,
+				10 * data.len() as u64,
+			));
+			let granted = TransactionStorage::account_authorization_extent(who.clone());
+
+			assert_eq!(
+				TransactionStorage::store(RuntimeOrigin::signed(who.clone()), data.clone()),
+				Err(sp_runtime::DispatchError::BadOrigin),
+			);
+			assert_eq!(
+				TransactionStorage::store_with_cid_config(
+					RuntimeOrigin::signed(who.clone()),
+					CidConfig { codec: RAW_CODEC, hashing: HashingAlgorithm::Blake2b256 },
+					data,
+				),
+				Err(sp_runtime::DispatchError::BadOrigin),
+			);
+			assert_eq!(
+				bulletin_polkadot_runtime::DataRenewal::renew(
+					RuntimeOrigin::signed(who.clone()),
+					TransactionRef::ContentHash(content_hash),
+				),
+				Err(sp_runtime::DispatchError::BadOrigin),
+			);
+			assert_eq!(
+				bulletin_polkadot_runtime::DataRenewal::force_renew(
+					RuntimeOrigin::signed(who.clone()),
+					TransactionRef::ContentHash(content_hash),
+				)
+				.map_err(|failure| failure.error),
+				Err(sp_runtime::DispatchError::BadOrigin),
+			);
+			assert_eq!(
+				bulletin_polkadot_runtime::DataRenewal::enable_auto_renew(
+					RuntimeOrigin::signed(who.clone()),
+					content_hash
+				),
+				Err(sp_runtime::DispatchError::BadOrigin),
+			);
+			assert_eq!(
+				bulletin_polkadot_runtime::DataRenewal::disable_auto_renew(
+					RuntimeOrigin::signed(who.clone()),
+					content_hash
+				),
+				Err(sp_runtime::DispatchError::BadOrigin),
+			);
+			assert_eq!(TransactionStorage::account_authorization_extent(who), granted);
+		});
+	}
+
+	#[test]
 	fn authorized_wrapped_store_rejected() {
 		// Being authorized does not buy you the wrapper path.
 		new_test_ext().execute_with(|| {

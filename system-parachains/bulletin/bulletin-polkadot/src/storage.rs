@@ -18,7 +18,7 @@
 
 use super::{xcm_config::PeopleLocation, Runtime, RuntimeCall, RuntimeEvent, RuntimeHoldReason};
 use crate::DAYS;
-use alloc::vec::Vec;
+use alloc::{vec, vec::Vec};
 use bulletin_pallets_common::inspect_utility_wrapper;
 use frame_support::{
 	parameter_types,
@@ -88,11 +88,29 @@ impl pallet_bulletin_transaction_storage::CallInspector<Runtime> for StorageCall
 	fn inspect_wrapper(call: &RuntimeCall) -> Option<Vec<&RuntimeCall>> {
 		match call {
 			RuntimeCall::Utility(c) => inspect_utility_wrapper(c),
+			RuntimeCall::Proxy(c) => proxy_inner_call(c),
 			// Root origin (e.g., relayed governance) can store data via the
 			// underlying pallet without authorization, as Root is accepted by
 			// `ensure_authorized`. Sudo is not present on the Polkadot Bulletin chain.
 			_ => None,
 		}
+	}
+}
+
+fn proxy_inner_call(call: &pallet_proxy::Call<Runtime>) -> Option<Vec<&RuntimeCall>> {
+	use pallet_proxy::Call;
+	match call {
+		Call::proxy { call, .. } | Call::proxy_announced { call, .. } => Some(vec![call.as_ref()]),
+		Call::add_proxy { .. } |
+		Call::remove_proxy { .. } |
+		Call::remove_proxies { .. } |
+		Call::create_pure { .. } |
+		Call::kill_pure { .. } |
+		Call::announce { .. } |
+		Call::remove_announcement { .. } |
+		Call::reject_announcement { .. } |
+		Call::poke_deposit { .. } |
+		Call::__Ignore(..) => None,
 	}
 }
 

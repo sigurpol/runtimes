@@ -2330,7 +2330,7 @@ mod proxies {
 	//! origin, and a proxied call always runs as plain `Signed`.
 
 	use super::*;
-	use bulletin_polkadot_runtime::{xcm_config::AssetHubLocation, Proxy, ProxyType, RuntimeEvent};
+	use bulletin_polkadot_runtime::{xcm_config::AssetHubLocation, Proxy, ProxyType};
 	use frame_support::traits::fungible::Inspect;
 	use system_parachains_test_utils::staking_proxies;
 
@@ -2534,41 +2534,13 @@ mod proxies {
 				System::reset_events();
 				let delegate_balance = Balances::balance(&delegate.to_account_id());
 
-				// WHEN the delegate submits the wrapped storage call
-				assert_ok!(construct_and_apply_extrinsic(delegate.pair(), call));
-
-				// THEN the proxied call hits `BadOrigin`, nothing is stored or consumed
-				assert!(
-					System::events().iter().any(|record| matches!(
-						&record.event,
-						RuntimeEvent::Proxy(pallet_proxy::Event::ProxyExecuted {
-							result: Err(sp_runtime::DispatchError::BadOrigin)
-						}) | RuntimeEvent::Utility(pallet_utility::Event::BatchInterrupted {
-							error: sp_runtime::DispatchError::BadOrigin,
-							..
-						})
-					)),
-					"{label}: storage call must fail on its origin",
-				);
-				assert!(
-					!System::events().iter().any(|record| matches!(
-						record.event,
-						RuntimeEvent::TransactionStorage(
-							pallet_bulletin_transaction_storage::Event::Stored { .. }
-						)
-					)),
-					"{label}: nothing may be stored",
-				);
 				assert_eq!(
-					TransactionStorage::account_authorization_extent(real.clone()),
-					granted,
-					"{label}: authorization must stay unconsumed",
+					(label, construct_and_apply_extrinsic(delegate.pair(), call)),
+					(label, Err(TransactionValidityError::Invalid(InvalidTransaction::Call))),
 				);
-				// AND the delegate paid the fee: only a direct `store` is feeless
-				assert!(
-					Balances::balance(&delegate.to_account_id()) < delegate_balance,
-					"{label}: fee must not be waived",
-				);
+				assert!(System::events().is_empty());
+				assert_eq!(TransactionStorage::account_authorization_extent(real.clone()), granted);
+				assert_eq!(Balances::balance(&delegate.to_account_id()), delegate_balance);
 			}
 		});
 	}
@@ -2648,29 +2620,12 @@ mod proxies {
 				("batch(proxy(store))", batch(proxy(store))),
 			];
 			for (label, call) in attempts {
-				// WHEN the aliased delegate `Transact`s the wrapped store
-				System::reset_events();
-				let outcome = transact_as(&delegate, call);
-				// THEN the `Transact` itself runs, since the proxy and batch calls succeed
-				assert!(outcome.clone().ensure_complete().is_ok(), "{label}: {outcome:?}");
-				// AND the store fails on its origin and the authorization is untouched
-				assert!(
-					System::events().iter().any(|record| matches!(
-						&record.event,
-						RuntimeEvent::Proxy(pallet_proxy::Event::ProxyExecuted {
-							result: Err(sp_runtime::DispatchError::BadOrigin)
-						}) | RuntimeEvent::Utility(pallet_utility::Event::BatchInterrupted {
-							error: sp_runtime::DispatchError::BadOrigin,
-							..
-						})
-					)),
-					"{label}: storage call must fail on its origin",
-				);
+				assert!(StorageCallInspector::contains(&call));
 				assert_eq!(
-					TransactionStorage::account_authorization_extent(real.clone()),
-					granted,
-					"{label}: authorization must stay unconsumed",
+					(label, transact_as(&delegate, call).ensure_complete().map_err(|e| e.error)),
+					(label, Err(XcmError::NoPermission)),
 				);
+				assert_eq!(TransactionStorage::account_authorization_extent(real.clone()), granted);
 			}
 		});
 	}

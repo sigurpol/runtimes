@@ -34,6 +34,14 @@ pub type Unreleased = (
 		ConstU32<{ system_parachains_common::validator_collators::INITIAL_MAX_COLLATORS }>,
 		ValidatorCollationMigrationVersion,
 	>,
+	// One-time purge of non-collator session keys. Run after `AppendAuthorityDiscoveryKeys` and
+	// before any migration that removes collators that should keep their keys.
+	system_parachains_common::session_keys::PurgeStaleSessionKeys<
+		Runtime,
+		PurgeStaleSessionKeysVersion,
+		system_parachains_common::session_keys::ReceivedValidatorSet<Runtime>,
+		frame_support::traits::ConstU32<{ system_parachains_common::session_keys::MAX_ENTRIES }>,
+	>,
 );
 
 /// Migrations/checks that do not need to be versioned and can run on every update.

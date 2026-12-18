@@ -262,6 +262,16 @@ pub mod migrations {
 			ConstU32<{ system_parachains_common::validator_collators::INITIAL_MAX_COLLATORS }>,
 			crate::ValidatorCollationMigrationVersion,
 		>,
+		// One-time purge of non-collator session keys. Run after `AppendAuthorityDiscoveryKeys`
+		// and before any migration that removes collators that should keep their keys.
+		system_parachains_common::session_keys::PurgeStaleSessionKeys<
+			crate::Runtime,
+			crate::PurgeStaleSessionKeysVersion,
+			system_parachains_common::session_keys::ReceivedValidatorSet<crate::Runtime>,
+			frame_support::traits::ConstU32<
+				{ system_parachains_common::session_keys::MAX_ENTRIES },
+			>,
+		>,
 	);
 
 	/// All migrations that will run on the next runtime upgrade.
@@ -317,6 +327,9 @@ parameter_types! {
 	/// The one-off migrations that turn validator collation on run below this `spec_version`.
 	pub const ValidatorCollationMigrationVersion: u32 = 2_008_000;
 	pub const AdMigrationVersion: codec::Compact<u32> = codec::Compact::<u32>(2_007_001);
+	/// Spec version of the release that ships `PurgeStaleSessionKeys`. It runs only when upgrading
+	/// from a lower version, so it never runs twice. A test fails if `VERSION` is higher.
+	pub const PurgeStaleSessionKeysVersion: u32 = 2_008_000;
 	pub RuntimeBlockLength: BlockLength =
 		BlockLength::builder()
 			.max_length(5 * 1024 * 1024)

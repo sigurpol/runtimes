@@ -98,7 +98,7 @@ use xcm_runtime_apis::{
 /// `HOURS`/`DAYS` measure — do not derive time constants from this value.
 pub const SLOT_DURATION: u64 = 24_000;
 
-const RELAY_PARENT_OFFSET: u32 = 1;
+const RELAY_PARENT_OFFSET: u32 = 0;
 const UNINCLUDED_SEGMENT_CAPACITY: u32 = (3 + RELAY_PARENT_OFFSET) * BLOCK_PROCESSING_VELOCITY;
 
 /// The address format for describing accounts.
